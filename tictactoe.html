@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --neon-x: #ff2d6a;
+    --neon-o: #00f0ff;
+    --neon-x-glow: rgba(255, 45, 106, 0.6);
+    --neon-o-glow: rgba(0, 240, 255, 0.6);
+    --bg: #0a0a12;
+    --grid: #1a1a2e;
+    --grid-glow: rgba(120, 80, 255, 0.3);
+    --text: #e0e0f0;
+    --win-glow: #ffe64d;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      linear-gradient(rgba(120, 80, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120, 80, 255, 0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: gridScroll 20s linear infinite;
+    z-index: 0;
+  }
+
+  @keyframes gridScroll {
+    0% { transform: translate(0, 0); }
+    100% { transform: translate(60px, 60px); }
+  }
+
+  /* Ambient glow blobs */
+  .ambient {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.15;
+    z-index: 0;
+    animation: drift 12s ease-in-out infinite alternate;
+  }
+  .ambient-1 { width: 400px; height: 400px; background: var(--neon-x); top: -100px; left: -100px; }
+  .ambient-2 { width: 350px; height: 350px; background: var(--neon-o); bottom: -80px; right: -80px; animation-delay: -6s; }
+  .ambient-3 { width: 250px; height: 250px; background: #7850ff; top: 50%; left: 50%; transform: translate(-50%, -50%); animation-delay: -3s; }
+
+  @keyframes drift {
+    0% { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(30px, -20px) scale(1.15); }
+  }
+
+  .game-wrapper {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, var(--neon-x), #7850ff, var(--neon-o));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 30px rgba(120, 80, 255, 0.4));
+    text-align: center;
+  }
+
+  .status {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(0.9rem, 2.5vw, 1.2rem);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    height: 2em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.3s ease;
+  }
+
+  .status .marker {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  .status.turn-x .marker { background: var(--neon-x); box-shadow: 0 0 12px var(--neon-x-glow); }
+  .status.turn-o .marker { background: var(--neon-o); box-shadow: 0 0 12px var(--neon-o-glow); }
+  .status.win-x { color: var(--neon-x); text-shadow: 0 0 20px var(--neon-x-glow); }
+  .status.win-o { color: var(--neon-o); text-shadow: 0 0 20px var(--neon-o-glow); }
+  .status.draw { color: #7850ff; text-shadow: 0 0 20px rgba(120, 80, 255, 0.5); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 6px;
+    background: linear-gradient(135deg, rgba(120, 80, 255, 0.2), rgba(0, 240, 255, 0.1));
+    border-radius: 16px;
+    box-shadow:
+      0 0 40px rgba(120, 80, 255, 0.15),
+      inset 0 0 40px rgba(120, 80, 255, 0.05);
+    position: relative;
+  }
+
+  .cell {
+    width: clamp(90px, 25vw, 130px);
+    height: clamp(90px, 25vw, 130px);
+    background: rgba(15, 15, 30, 0.8);
+    border: 1px solid rgba(120, 80, 255, 0.15);
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: all 0.2s ease;
+    overflow: hidden;
+  }
+
+  .cell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(120, 80, 255, 0.08), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .cell:hover:not(.taken)::before { opacity: 1; }
+
+  .cell:hover:not(.taken) {
+    border-color: rgba(120, 80, 255, 0.4);
+    transform: scale(1.03);
+    box-shadow: 0 0 20px rgba(120, 80, 255, 0.1);
+  }
+
+  .cell.taken { cursor: default; }
+
+  .cell svg {
+    width: 55%;
+    height: 55%;
+    opacity: 0;
+    transform: scale(0.3) rotate(-20deg);
+    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .cell.taken svg {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+
+  /* X styling */
+  .cell.x svg line {
+    stroke: var(--neon-x);
+    stroke-width: 8;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 8px var(--neon-x-glow));
+    stroke-dasharray: 60;
+    stroke-dashoffset: 60;
+  }
+
+  .cell.x.taken svg line {
+    animation: drawLine 0.4s ease forwards;
+  }
+
+  .cell.x.taken svg line:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  @keyframes drawLine {
+    to { stroke-dashoffset: 0; }
+  }
+
+  /* O styling */
+  .cell.o svg circle {
+    stroke: var(--neon-o);
+    stroke-width: 6;
+    fill: none;
+    filter: drop-shadow(0 0 8px var(--neon-o-glow));
+    stroke-dasharray: 138;
+    stroke-dashoffset: 138;
+  }
+
+  .cell.o.taken svg circle {
+    animation: drawCircle 0.5s ease forwards;
+  }
+
+  @keyframes drawCircle {
+    to { stroke-dashoffset: 0; }
+  }
+
+  /* Win highlight */
+  .cell.winner {
+    animation: winFlash 0.8s ease-in-out infinite alternate;
+  }
+
+  .cell.winner.x { border-color: var(--neon-x); box-shadow: 0 0 30px var(--neon-x-glow), inset 0 0 20px rgba(255, 45, 106, 0.1); }
+  .cell.winner.o { border-color: var(--neon-o); box-shadow: 0 0 30px var(--neon-o-glow), inset 0 0 20px rgba(0, 240, 255, 0.1); }
+
+  @keyframes winFlash {
+    0% { transform: scale(1); }
+    100% { transform: scale(1.04); }
+  }
+
+  /* Win line overlay */
+  .win-line {
+    position: absolute;
+    background: var(--win-glow);
+    border-radius: 4px;
+    z-index: 10;
+    opacity: 0;
+    filter: blur(1px);
+    box-shadow: 0 0 20px rgba(255, 230, 77, 0.6);
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+
+  .win-line.visible { opacity: 0.8; }
+
+  .scoreboard {
+    display: flex;
+    gap: 40px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(0.75rem, 2vw, 0.9rem);
+    letter-spacing: 0.08em;
+  }
+
+  .score-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .score-label { opacity: 0.6; font-weight: 400; }
+  .score-value {
+    font-size: 1.6em;
+    font-weight: 900;
+    transition: all 0.3s ease;
+  }
+
+  .score-x .score-value { color: var(--neon-x); text-shadow: 0 0 10px var(--neon-x-glow); }
+  .score-o .score-value { color: var(--neon-o); text-shadow: 0 0 10px var(--neon-o-glow); }
+  .score-d .score-value { color: #7850ff; }
+
+  .btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(0.7rem, 2vw, 0.85rem);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 12px 32px;
+    border: 1px solid rgba(120, 80, 255, 0.4);
+    border-radius: 8px;
+    background: rgba(120, 80, 255, 0.08);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(120, 80, 255, 0.2), transparent);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+
+  .btn:hover {
+    border-color: rgba(120, 80, 255, 0.8);
+    box-shadow: 0 0 25px rgba(120, 80, 255, 0.2);
+    transform: translateY(-2px);
+  }
+
+  .btn:hover::before { opacity: 1; }
+  .btn:active { transform: translateY(0); }
+
+  .mode-toggle {
+    display: flex;
+    gap: 4px;
+    background: rgba(120, 80, 255, 0.08);
+    border: 1px solid rgba(120, 80, 255, 0.2);
+    border-radius: 8px;
+    padding: 4px;
+  }
+
+  .mode-btn {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: clamp(0.75rem, 2vw, 0.9rem);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 8px 20px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(224, 224, 240, 0.5);
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+
+  .mode-btn.active {
+    background: rgba(120, 80, 255, 0.25);
+    color: var(--text);
+    box-shadow: 0 0 15px rgba(120, 80, 255, 0.15);
+  }
+
+  .mode-btn:hover:not(.active) { color: rgba(224, 224, 240, 0.8); }
+
+  /* Particle burst on placement */
+  .particle {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  @keyframes particleBurst {
+    0% { opacity: 1; transform: translate(0, 0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient ambient-1"></div>
+<div class="ambient ambient-2"></div>
+<div class="ambient ambient-3"></div>
+
+<div class="game-wrapper">
+  <h1>Tic Tac Toe</h1>
+
+  <div class="mode-toggle">
+    <button class="mode-btn active" data-mode="pvp">2 Player</button>
+    <button class="mode-btn" data-mode="ai">vs AI</button>
+  </div>
+
+  <div class="status turn-x">
+    <span class="marker"></span>
+    <span class="status-text">X goes first</span>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="scoreboard">
+    <div class="score-item score-x">
+      <span class="score-label">X Wins</span>
+      <span class="score-value" id="score-x">0</span>
+    </div>
+    <div class="score-item score-d">
+      <span class="score-label">Draws</span>
+      <span class="score-value" id="score-d">0</span>
+    </div>
+    <div class="score-item score-o">
+      <span class="score-label">O Wins</span>
+      <span class="score-value" id="score-o">0</span>
+    </div>
+  </div>
+
+  <button class="btn" id="reset">New Game</button>
+</div>
+
+<script>
+const WINS = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+let board = Array(9).fill(null);
+let turn = 'x';
+let gameOver = false;
+let mode = 'pvp';
+let scores = { x: 0, o: 0, d: 0 };
+
+const boardEl = document.getElementById('board');
+const statusEl = document.querySelector('.status');
+const statusText = document.querySelector('.status-text');
+
+// Build cells
+for (let i = 0; i < 9; i++) {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.dataset.index = i;
+
+  // Pre-render both SVGs hidden
+  cell.innerHTML = `
+    <svg class="icon-x" viewBox="0 0 60 60">
+      <line x1="12" y1="12" x2="48" y2="48"/>
+      <line x1="48" y1="12" x2="12" y2="48"/>
+    </svg>
+    <svg class="icon-o" viewBox="0 0 60 60">
+      <circle cx="30" cy="30" r="22"/>
+    </svg>
+  `;
+  cell.querySelector('.icon-x').style.display = 'none';
+  cell.querySelector('.icon-o').style.display = 'none';
+
+  cell.addEventListener('click', () => handleClick(i));
+  boardEl.appendChild(cell);
+}
+
+function handleClick(i) {
+  if (gameOver || board[i]) return;
+  if (mode === 'ai' && turn === 'o') return;
+
+  makeMove(i);
+
+  if (mode === 'ai' && !gameOver && turn === 'o') {
+    setTimeout(() => {
+      const aiMove = getBestMove();
+      if (aiMove !== -1) makeMove(aiMove);
+    }, 300);
+  }
+}
+
+function makeMove(i) {
+  board[i] = turn;
+  const cell = boardEl.children[i];
+  cell.classList.add('taken', turn);
+  cell.querySelector(`.icon-${turn}`).style.display = 'block';
+
+  spawnParticles(cell, turn);
+
+  const winCombo = checkWin(turn);
+  if (winCombo) {
+    gameOver = true;
+    winCombo.forEach(idx => boardEl.children[idx].classList.add('winner'));
+    drawWinLine(winCombo);
+    scores[turn]++;
+    updateScores();
+    statusEl.className = `status win-${turn}`;
+    statusText.textContent = `${turn.toUpperCase()} wins!`;
+    return;
+  }
+
+  if (board.every(c => c)) {
+    gameOver = true;
+    scores.d++;
+    updateScores();
+    statusEl.className = 'status draw';
+    statusText.textContent = "It's a draw!";
+    return;
+  }
+
+  turn = turn === 'x' ? 'o' : 'x';
+  statusEl.className = `status turn-${turn}`;
+  statusText.textContent = `${turn.toUpperCase()}'s turn`;
+}
+
+function checkWin(player) {
+  for (const combo of WINS) {
+    if (combo.every(i => board[i] === player)) return combo;
+  }
+  return null;
+}
+
+function drawWinLine(combo) {
+  const cells = combo.map(i => boardEl.children[i]);
+  const boardRect = boardEl.getBoundingClientRect();
+
+  const rects = cells.map(c => c.getBoundingClientRect());
+  const x1 = rects[0].left + rects[0].width / 2 - boardRect.left;
+  const y1 = rects[0].top + rects[0].height / 2 - boardRect.top;
+  const x2 = rects[2].left + rects[2].width / 2 - boardRect.left;
+  const y2 = rects[2].top + rects[2].height / 2 - boardRect.top;
+
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+
+  const line = document.createElement('div');
+  line.className = 'win-line';
+  line.style.width = `${length}px`;
+  line.style.height = '4px';
+  line.style.left = `${x1}px`;
+  line.style.top = `${y1}px`;
+  line.style.transformOrigin = '0 50%';
+  line.style.transform = `rotate(${angle}deg)`;
+  boardEl.appendChild(line);
+
+  requestAnimationFrame(() => line.classList.add('visible'));
+}
+
+function spawnParticles(cell, player) {
+  const rect = cell.getBoundingClientRect();
+  const color = player === 'x' ? 'var(--neon-x)' : 'var(--neon-o)';
+
+  for (let i = 0; i < 8; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const angle = (Math.PI * 2 / 8) * i + Math.random() * 0.5;
+    const dist = 30 + Math.random() * 30;
+    p.style.cssText = `
+      left: ${rect.left + rect.width / 2}px;
+      top: ${rect.top + rect.height / 2}px;
+      background: ${color};
+      box-shadow: 0 0 6px ${color};
+      --tx: ${Math.cos(angle) * dist}px;
+      --ty: ${Math.sin(angle) * dist}px;
+      animation: particleBurst 0.5s ease-out forwards;
+      position: fixed;
+    `;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 500);
+  }
+}
+
+// AI (minimax)
+function getBestMove() {
+  let bestScore = -Infinity;
+  let bestMove = -1;
+  for (let i = 0; i < 9; i++) {
+    if (!board[i]) {
+      board[i] = 'o';
+      const score = minimax(board, 0, false);
+      board[i] = null;
+      if (score > bestScore) { bestScore = score; bestMove = i; }
+    }
+  }
+  return bestMove;
+}
+
+function minimax(b, depth, isMax) {
+  if (checkWin('o')) return 10 - depth;
+  if (checkWin('x')) return depth - 10;
+  if (b.every(c => c)) return 0;
+
+  if (isMax) {
+    let best = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (!b[i]) { b[i] = 'o'; best = Math.max(best, minimax(b, depth + 1, false)); b[i] = null; }
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (!b[i]) { b[i] = 'x'; best = Math.min(best, minimax(b, depth + 1, true)); b[i] = null; }
+    }
+    return best;
+  }
+}
+
+function updateScores() {
+  document.getElementById('score-x').textContent = scores.x;
+  document.getElementById('score-o').textContent = scores.o;
+  document.getElementById('score-d').textContent = scores.d;
+}
+
+function resetGame() {
+  board = Array(9).fill(null);
+  turn = 'x';
+  gameOver = false;
+
+  for (const cell of boardEl.children) {
+    if (cell.classList.contains('win-line')) { cell.remove(); continue; }
+    cell.className = 'cell';
+    cell.querySelector('.icon-x').style.display = 'none';
+    cell.querySelector('.icon-o').style.display = 'none';
+  }
+
+  // Remove win lines
+  boardEl.querySelectorAll('.win-line').forEach(l => l.remove());
+
+  statusEl.className = 'status turn-x';
+  statusText.textContent = "X goes first";
+}
+
+document.getElementById('reset').addEventListener('click', resetGame);
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    resetGame();
+  });
+});
+</script>
+</body>
+</html>
